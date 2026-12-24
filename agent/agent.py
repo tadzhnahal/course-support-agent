@@ -88,7 +88,7 @@ def incomplete_answer(calls):
     return answer
 
 
-def run_agent(conn, session, text):
+def run_agent(conn, session, text, max_steps=10, max_total_tokens=20000):
     usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
     calls = []
 
@@ -155,7 +155,7 @@ def run_agent(conn, session, text):
 
     order_ids = re.findall(r"\bA-\d+\b", text.upper())
 
-    for step in range(10):
+    for step in range(max_steps):
         try:
             response = chat(session["messages"], TOOLS)
         except Exception:
@@ -163,6 +163,10 @@ def run_agent(conn, session, text):
 
         for key in usage:
             usage[key] += (response.get("usage") or {}).get(key) or 0
+
+        if usage["total_tokens"] >= max_total_tokens:
+            answer = "Достигнут лимит токенов. " + incomplete_answer(calls)
+            return finish(answer, "limit", step + 1)
 
         choice = response["choices"][0]
         message = choice["message"]
@@ -229,4 +233,5 @@ def run_agent(conn, session, text):
 
             return finish(answer + " Ответьте да или нет.", "stop", step + 1)
 
-    return finish(incomplete_answer(calls), "limit", 10)
+    answer = "Достигнут лимит шагов. " + incomplete_answer(calls)
+    return finish(answer, "limit", max_steps)
