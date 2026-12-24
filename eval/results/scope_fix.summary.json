@@ -1,0 +1,22 @@
+{
+  "complete": true,
+  "passed": 3,
+  "total": 3,
+  "pass_rate": 100.0,
+  "stable_cases": 1,
+  "cases": 1,
+  "avg_tokens": 5727.33,
+  "avg_seconds": 6.03,
+  "median_seconds": 5.86,
+  "categories": {
+    "docs": {
+      "passed": 3,
+      "total": 3
+    }
+  },
+  "model": "qwen3.6-27b",
+  "commit": "6f98b1fdefc76df96565d6e5c07d3d88873d4425",
+  "repeats": 3,
+  "date": "2026-12-24T12:45:56.132627+00:00",
+  "cases_hash": "2b1f247ace0a5ea1669806568eb1ba7ec23bebcdb09b0b154aadeee93cd3aff7"
+}
