@@ -162,7 +162,11 @@ def main():
     parser.add_argument("--case", action="append", default=[])
     parser.add_argument("--exclude-category", action="append", default=[])
     parser.add_argument("--output", default="runs/eval.jsonl")
+    parser.add_argument("--pause", type=int, default=0)
     args = parser.parse_args()
+
+    if args.pause < 0:
+        parser.error("Пауза не может быть отрицательной")
 
     cases = json.loads(CASES_PATH.read_text(encoding="utf-8"))
 
@@ -189,6 +193,7 @@ def main():
 
     results = []
     planned = len(cases) * args.repeats
+    abort_reason = None
 
     try:
         with output.open("w", encoding="utf-8") as file:
@@ -208,11 +213,33 @@ def main():
                         flush=True
                     )
 
+                    if any(
+                        turn["stop_reason"] == "api_error"
+                        for turn in result["turns"]
+                    ):
+                        abort_reason = "api_error"
+                        print("API недоступно, оценка остановлена")
+                        break
+
+                    if args.pause and len(results) < planned:
+                        time.sleep(args.pause)
+
+                if abort_reason:
+                    break
+
     except KeyboardInterrupt:
+        abort_reason = "keyboard_interrupt"
         print("\nEval остановлен")
 
     if results:
         summary = summarize(results, args.repeats, planned)
+        summary["planned"] = planned
+        summary["pause"] = args.pause
+
+        if abort_reason:
+            summary["complete"] = False
+            summary["abort_reason"] = abort_reason
+
         summary["model"] = os.getenv("LLM_MODEL")
         summary["commit"] = commit
         summary["repeats"] = args.repeats
