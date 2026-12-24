@@ -1,3 +1,8 @@
+from datetime import date
+
+TODAY = date(2026, 12, 15)
+REFUND_FROM = date(2026, 12, 1)
+
 ORDERS_SQL = """
     select
         o.id as order_id,
@@ -57,3 +62,88 @@ def get_order(conn, email, order_id):
     ).fetchone()
 
     return dict(row) if row else None
+
+
+def check_refund(conn, email, order_id):
+    order = get_order(conn, email, order_id)
+
+    if order is None:
+        return {"allowed": False, "message": "Заказ не найден"}
+
+    if order["status"] == "refunded" or order["refund_date"]:
+        return {"allowed": False, "message": "Возврат уже оформлен"}
+
+    if order["status"] != "paid":
+        return {"allowed": False, "message": "Заказ не оплачен"}
+
+    start_date = date.fromisoformat(order["start_date"])
+    paid_date = date.fromisoformat(order["created_at"])
+
+    # Для курсов, которые ещё не начались, этих ограничений нет
+    if start_date <= TODAY:
+        if paid_date < REFUND_FROM:
+            return {
+                "allowed": False,
+                "message": "Курс уже начался, заказ оплачен раньше 1 декабря"
+            }
+
+        if order["progress_pct"] >= 30:
+            return {
+                "allowed": False,
+                "message": "Пройдено 30% курса или больше"
+            }
+
+    return {
+        "allowed": True,
+        "order_id": order["order_id"],
+        "course_title": order["course_title"],
+        "amount": order["amount"],
+        "message": "Полный возврат возможен"
+    }
+
+
+def refund_order(conn, email, order_id, reason=None):
+    email = normalize_email(email)
+    reason = (reason or "").strip() or "По запросу покупателя"
+
+    conn.execute("begin immediate")
+
+    try:
+        result = check_refund(conn, email, order_id)
+
+        if not result["allowed"]:
+            conn.rollback()
+            result["ok"] = False
+            return result
+
+        conn.execute("""
+            insert into refunds (order_id, amount, created_at, reason)
+            values (?, ?, ?, ?)
+        """, (result["order_id"], result["amount"], TODAY.isoformat(), reason))
+
+        cur = conn.execute("""
+            update orders
+            set status = 'refunded'
+            where id = ?
+                and status = 'paid'
+                and customer_id = (
+                    select id from customers where email = ?
+                )
+        """, (result["order_id"], email))
+
+        if cur.rowcount != 1:
+            raise RuntimeError("Не удалось обновить заказ")
+
+        conn.commit()
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    return {
+        "ok": True,
+        "order_id": result["order_id"],
+        "amount": result["amount"],
+        "refund_date": TODAY.isoformat(),
+        "message": "Возврат оформлен. Деньги поступят за 5–10 рабочих дней"
+    }
