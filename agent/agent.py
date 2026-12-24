@@ -67,8 +67,10 @@ def confirm_action(conn, pending):
             conn, email, order_id,
             pending.get("reason"), pending["amount"]
         )
-    else:
+    elif pending["action"] == "issue_certificate":
         result = issue_certificate(conn, email, order_id)
+    else:
+        return {"ok": False, "message": "Неизвестная операция"}
 
     return result
 
@@ -90,8 +92,9 @@ def run_agent(conn, session, text):
     usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
     calls = []
 
-    def finish(answer, reason, steps):
-        session["messages"].append({"role": "assistant", "content": answer})
+    def finish(answer, reason, steps, remember=True):
+        if remember:
+            session["messages"].append({"role": "assistant", "content": answer})
 
         return {
             "answer": answer,
@@ -107,16 +110,16 @@ def run_agent(conn, session, text):
     emails = re.findall(r"[\w.+%-]+@[\w.-]+\.[a-z]{2,}", text.lower())
     emails = list(set(emails))
 
-    session["messages"].append({"role": "user", "content": text})
-
     if len(emails) > 1:
-        return finish("Укажите один email покупателя.", "stop", 0)
+        return finish("Укажите один email покупателя.", "stop", 0, remember=False)
 
     if emails:
         if session["email"] and session["email"] != emails[0]:
-            return finish("Для другого email начните новый диалог.", "stop", 0)
+            return finish("Для другого email начните новый диалог.", "stop", 0, remember=False)
 
         session["email"] = emails[0]
+
+    session["messages"].append({"role": "user", "content": text})
 
     confirmation = text.strip().lower().rstrip(".!?")
 
@@ -126,7 +129,7 @@ def run_agent(conn, session, text):
 
         try:
             result = confirm_action(conn, pending)
-        except (ValueError, RuntimeError, sqlite3.Error):
+        except (TypeError, ValueError, RuntimeError, sqlite3.Error):
             result = {"ok": False, "message": "Ошибка выполнения операции"}
 
         calls.append({
@@ -188,7 +191,7 @@ def run_agent(conn, session, text):
                 args = json.loads(call["function"]["arguments"])
                 result = execute_tool(conn, session["email"], name, args)
 
-            except (ValueError, RuntimeError, sqlite3.Error):
+            except (TypeError, ValueError, RuntimeError, sqlite3.Error):
                 result = {"ok": False, "message": "Ошибка выполнения инструмента"}
 
             if isinstance(result, dict) and result.get("pending"):
