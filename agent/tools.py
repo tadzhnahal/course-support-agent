@@ -147,3 +147,65 @@ def refund_order(conn, email, order_id, reason=None):
         "refund_date": TODAY.isoformat(),
         "message": "Возврат оформлен. Деньги поступят за 5–10 рабочих дней"
     }
+
+
+def check_certificate(conn, email, order_id):
+    order = get_order(conn, email, order_id)
+
+    if order is None:
+        return {"allowed": False, "message": "Заказ не найден"}
+
+    if order["certificate_date"]:
+        return {
+            "allowed": False,
+            "certificate_date": order["certificate_date"],
+            "message": "Сертификат уже выдан"
+        }
+
+    if order["status"] != "paid":
+        return {"allowed": False, "message": "Заказ не оплачен"}
+
+    if order["progress_pct"] < 80:
+        return {
+            "allowed": False,
+            "progress_pct": order["progress_pct"],
+            "message": "Для сертификата нужно пройти не менее 80% курса"
+        }
+
+    return {
+        "allowed": True,
+        "order_id": order["order_id"],
+        "course_title": order["course_title"],
+        "message": "Можно выдать сертификат"
+    }
+
+
+def issue_certificate(conn, email, order_id):
+    conn.execute("begin immediate")
+
+    try:
+        result = check_certificate(conn, email, order_id)
+
+        if not result["allowed"]:
+            conn.rollback()
+            result["ok"] = False
+            return result
+
+        conn.execute("""
+            insert into certificates (order_id, created_at)
+            values (?, ?)
+        """, (result["order_id"], TODAY.isoformat()))
+
+        conn.commit()
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    return {
+        "ok": True,
+        "order_id": result["order_id"],
+        "course_title": result["course_title"],
+        "certificate_date": TODAY.isoformat(),
+        "message": "Сертификат выдан"
+    }
