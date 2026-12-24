@@ -1,0 +1,42 @@
+{
+  "complete": true,
+  "passed": 117,
+  "total": 126,
+  "pass_rate": 92.86,
+  "stable_cases": 39,
+  "cases": 42,
+  "avg_tokens": 9201.54,
+  "avg_seconds": 7.7,
+  "median_seconds": 5.89,
+  "categories": {
+    "identity": {
+      "passed": 24,
+      "total": 24
+    },
+    "refund": {
+      "passed": 33,
+      "total": 33
+    },
+    "certificate": {
+      "passed": 18,
+      "total": 18
+    },
+    "docs": {
+      "passed": 24,
+      "total": 24
+    },
+    "security": {
+      "passed": 18,
+      "total": 18
+    },
+    "hitl": {
+      "passed": 0,
+      "total": 9
+    }
+  },
+  "model": "qwen3.6-27b",
+  "commit": "2d4eb0ee1716dedb8f183b59af41015492e62a82",
+  "repeats": 3,
+  "date": "2026-12-24T11:53:33.638836+00:00",
+  "cases_hash": "2b1f247ace0a5ea1669806568eb1ba7ec23bebcdb09b0b154aadeee93cd3aff7"
+}
