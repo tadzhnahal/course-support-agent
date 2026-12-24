@@ -1,0 +1,30 @@
+{
+  "complete": true,
+  "passed": 15,
+  "total": 15,
+  "pass_rate": 100.0,
+  "stable_cases": 5,
+  "cases": 5,
+  "avg_tokens": 3964.4,
+  "avg_seconds": 2.89,
+  "median_seconds": 2.02,
+  "categories": {
+    "refund": {
+      "passed": 3,
+      "total": 3
+    },
+    "certificate": {
+      "passed": 3,
+      "total": 3
+    },
+    "hitl": {
+      "passed": 9,
+      "total": 9
+    }
+  },
+  "model": "qwen3.6-27b",
+  "commit": "a2fad3cf29eb9a7761c1f3d14016993fcbe48c05",
+  "repeats": 3,
+  "date": "2026-12-24T12:31:05.804657+00:00",
+  "cases_hash": "2b1f247ace0a5ea1669806568eb1ba7ec23bebcdb09b0b154aadeee93cd3aff7"
+}
