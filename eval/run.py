@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from agent.db import init_db, connect_db, ROOT
 from agent.agent import new_session, run_agent
 
-from eval.checks import snapshot, state_changes, check_state, check_text
+from eval.checks import snapshot, state_changes, check_state, check_text, check_trace
 
 
 CASES_PATH = ROOT / "eval" / "cases.json"
@@ -52,6 +52,7 @@ def run_case(case, attempt):
                 result["user"] = text
                 result["seconds"] = round(time.perf_counter() - turn_start, 3)
                 turns.append(result)
+                errors.extend(check_trace(result))
 
                 expected_stop = case.get("stop_reason", "stop")
 

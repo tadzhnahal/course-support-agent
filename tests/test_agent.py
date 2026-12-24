@@ -1,4 +1,5 @@
 from agent.agent import new_session, run_agent
+from eval.checks import check_trace
 from agent.tool_calls import execute_tool
 
 
@@ -62,6 +63,7 @@ def test_agent_loop(conn, monkeypatch):
     assert result["usage"]["total_tokens"] == 40
     assert result["calls"][0]["result"]["amount"] == 7920
     assert result["answer"] == "Заказ оплачен"
+    assert check_trace(result) == []
 
 
 def test_email_change(conn):

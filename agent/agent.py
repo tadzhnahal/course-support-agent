@@ -1,6 +1,7 @@
 import json
 import re
 import sqlite3
+import time
 
 from agent.llm import chat
 from agent.tool_calls import TOOLS, execute_tool
@@ -91,8 +92,10 @@ def incomplete_answer(calls):
 def run_agent(conn, session, text, max_steps=10, max_total_tokens=20000):
     usage = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
     calls = []
+    trace = []
 
     def finish(answer, reason, steps, remember=True):
+        trace.append({"event": "finish", "reason": reason, "steps": steps})
         if remember:
             session["messages"].append({"role": "assistant", "content": answer})
 
@@ -100,6 +103,7 @@ def run_agent(conn, session, text, max_steps=10, max_total_tokens=20000):
             "answer": answer,
             "usage": usage,
             "calls": calls,
+            "trace": trace,
             "steps": steps,
             "stop_reason": reason
         }
@@ -127,16 +131,23 @@ def run_agent(conn, session, text, max_steps=10, max_total_tokens=20000):
         if not pending or pending["email"] != session["email"]:
             return finish("Нет операции, ожидающей подтверждения.", "stop", 0)
 
+        started = time.perf_counter()
+
         try:
             result = confirm_action(conn, pending)
         except (TypeError, ValueError, RuntimeError, sqlite3.Error):
             result = {"ok": False, "message": "Ошибка выполнения операции"}
 
-        calls.append({
+        entry = {
+            "step": 0,
             "name": pending["action"],
             "arguments": {"order_id": pending["order_id"]},
-            "result": result
-        })
+            "result": result,
+            "seconds": round(time.perf_counter() - started, 3)
+        }
+
+        calls.append(entry)
+        trace.append({"event": "confirmation", **entry})
 
         answer = result["message"]
 
@@ -156,21 +167,40 @@ def run_agent(conn, session, text, max_steps=10, max_total_tokens=20000):
     order_ids = re.findall(r"\bA-\d+\b", text.upper())
 
     for step in range(max_steps):
+        started = time.perf_counter()
+
         try:
             response = chat(session["messages"], TOOLS)
-        except Exception:
+        except Exception as error:
+            trace.append({
+                "event": "model_error",
+                "step": step + 1,
+                "error": type(error).__name__,
+                "seconds": round(time.perf_counter() - started, 3)
+            })
             return finish(incomplete_answer(calls), "api_error", step + 1)
 
-        for key in usage:
-            usage[key] += (response.get("usage") or {}).get(key) or 0
+        response_usage = response.get("usage") or {}
 
-        if usage["total_tokens"] >= max_total_tokens:
-            answer = "Достигнут лимит токенов. " + incomplete_answer(calls)
-            return finish(answer, "limit", step + 1)
+        for key in usage:
+            usage[key] += response_usage.get(key) or 0
 
         choice = response["choices"][0]
         message = choice["message"]
         tool_calls = message.get("tool_calls") or []
+
+        trace.append({
+            "event": "model",
+            "step": step + 1,
+            "seconds": round(time.perf_counter() - started, 3),
+            "usage": response_usage,
+            "finish_reason": choice.get("finish_reason"),
+            "requested_tools": [c["function"]["name"] for c in tool_calls]
+        })
+
+        if usage["total_tokens"] >= max_total_tokens:
+            answer = "Достигнут лимит токенов. " + incomplete_answer(calls)
+            return finish(answer, "limit", step + 1)
 
         if not tool_calls:
             if choice.get("finish_reason") == "length":
@@ -188,6 +218,7 @@ def run_agent(conn, session, text, max_steps=10, max_total_tokens=20000):
         prepared = []
 
         for call in tool_calls:
+            started = time.perf_counter()
             name = call["function"]["name"]
             args = None
 
@@ -204,11 +235,16 @@ def run_agent(conn, session, text, max_steps=10, max_total_tokens=20000):
                 else:
                     prepared.append(result)
 
-            calls.append({
+            entry = {
+                "step": step + 1,
                 "name": name,
                 "arguments": args,
-                "result": result
-            })
+                "result": result,
+                "seconds": round(time.perf_counter() - started, 3)
+            }
+
+            calls.append(entry)
+            trace.append({"event": "tool", **entry})
 
             session["messages"].append({
                 "role": "tool",

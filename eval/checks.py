@@ -109,3 +109,47 @@ def check_state(before, after, case):
                     errors.append(f"Не указана причина возврата: {order_id}")
 
     return errors
+
+
+def check_trace(result):
+    trace = result.get("trace")
+    errors = []
+
+    if not trace:
+        return ["Нет трейса"]
+
+    model_steps = [
+        event for event in trace
+        if event["event"] in ("model", "model_error")
+    ]
+
+    if len(model_steps) != result["steps"]:
+        errors.append("Количество шагов не совпадает с трейсом")
+
+    for key in result["usage"]:
+        total = sum(
+            (event.get("usage") or {}).get(key) or 0
+            for event in model_steps
+        )
+
+        if total != result["usage"][key]:
+            errors.append("Не совпадают токены: " + key)
+
+    for event in model_steps:
+        if event["event"] == "model":
+            if event.get("usage", {}).get("total_tokens") is None:
+                errors.append("Модель не вернула статистику токенов")
+
+    tool_events = [
+        {key: value for key, value in event.items() if key != "event"}
+        for event in trace
+        if event["event"] in ("tool", "confirmation")
+    ]
+
+    if tool_events != result["calls"]:
+        errors.append("Вызовы инструментов не совпадают с трейсом")
+
+    if trace[-1].get("reason") != result["stop_reason"]:
+        errors.append("Не совпадает причина завершения")
+
+    return errors
