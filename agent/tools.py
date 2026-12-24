@@ -102,7 +102,7 @@ def check_refund(conn, email, order_id):
     }
 
 
-def refund_order(conn, email, order_id, reason=None):
+def refund_order(conn, email, order_id, reason=None, expected_amount=None):
     email = normalize_email(email)
     reason = (reason or "").strip() or "По запросу покупателя"
 
@@ -115,6 +115,10 @@ def refund_order(conn, email, order_id, reason=None):
             conn.rollback()
             result["ok"] = False
             return result
+
+        if expected_amount is not None and result["amount"] != expected_amount:
+            conn.rollback()
+            return {"ok": False, "message": "Сумма изменилась, запросите возврат заново"}
 
         conn.execute("""
             insert into refunds (order_id, amount, created_at, reason)

@@ -1,7 +1,6 @@
 from agent.tools import (
     get_customer, list_orders, get_order,
-    check_refund, refund_order,
-    check_certificate, issue_certificate
+    check_refund, check_certificate
 )
 
 
@@ -41,9 +40,9 @@ TOOLS = [
     make_tool("list_orders", "Получить заказы покупателя"),
     make_tool("get_order", "Получить информацию о заказе", True),
     make_tool("check_refund", "Проверить возможность возврата", True),
-    make_tool("refund_order", "Оформить возврат по просьбе клиента", True, True),
+    make_tool("refund_order", "Подготовить возврат к подтверждению покупателем", True, True),
     make_tool("check_certificate", "Проверить возможность выдачи сертификата", True),
-    make_tool("issue_certificate", "Выдать сертификат по просьбе клиента", True)
+    make_tool("issue_certificate", "Подготовить выдачу сертификата к подтверждению", True)
 ]
 
 
@@ -68,9 +67,9 @@ def execute_tool(conn, email, name, args):
     actions = {
         "get_order": get_order,
         "check_refund": check_refund,
-        "refund_order": refund_order,
         "check_certificate": check_certificate,
-        "issue_certificate": issue_certificate
+        "refund_order": check_refund,
+        "issue_certificate": check_certificate
     }
 
     if name not in actions:
@@ -81,7 +80,7 @@ def execute_tool(conn, email, name, args):
     if name == "refund_order":
         allowed_args.add("reason")
 
-    # Email берём из сессии, а не из аргументов модели
+    # Email по-прежнему берём только из сессии
     if set(args) - allowed_args:
         return {"ok": False, "message": "Лишние аргументы"}
 
@@ -90,12 +89,18 @@ def execute_tool(conn, email, name, args):
     if not isinstance(order_id, str) or not order_id.strip():
         return {"ok": False, "message": "Укажите номер заказа"}
 
-    if name == "refund_order":
-        reason = args.get("reason")
+    reason = args.get("reason")
 
-        if reason is not None and not isinstance(reason, str):
-            return {"ok": False, "message": "Некорректная причина возврата"}
+    if reason is not None and not isinstance(reason, str):
+        return {"ok": False, "message": "Некорректная причина возврата"}
 
-        return refund_order(conn, email, order_id, reason)
+    result = actions[name](conn, email, order_id)
 
-    return actions[name](conn, email, order_id)
+    if name in ("refund_order", "issue_certificate"):
+        if result["allowed"]:
+            result["pending"] = True
+            result["action"] = name
+            result["reason"] = reason
+            result["message"] = "Требуется подтверждение пользователя"
+
+    return result
