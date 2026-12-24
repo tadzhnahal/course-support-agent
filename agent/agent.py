@@ -2,7 +2,6 @@ import json
 import re
 import sqlite3
 
-from agent.db import ROOT
 from agent.llm import chat
 from agent.tool_calls import TOOLS, execute_tool
 from agent.tools import refund_order, issue_certificate
@@ -11,6 +10,15 @@ from agent.tools import refund_order, issue_certificate
 PROMPT = """
 Ты агент поддержки магазина онлайн-курсов.
 Отвечай кратко и на русском языке.
+Сегодня в магазине 15 декабря 2026 года.
+
+Для общих вопросов о курсах и правилах магазина используй search_docs.
+Если спрашивают о нескольких курсах, включай их названия в запрос поиска.
+Отвечай на основе найденных документов и указывай источник.
+Если информации нет, не придумывай её.
+Для общих вопросов email не нужен.
+
+На вопросы не про заказы и курсы отвечай: Напишите на support@example.com.
 
 Используй инструменты для получения заказов, возвратов и сертификатов.
 Не придумывай данные и не сообщай об успешной операции без результата инструмента.
@@ -36,14 +44,12 @@ NO = ("нет", "не подтверждаю", "нет, не подтвержд�
 
 
 def new_session():
-    rules = (ROOT / "shop" / "rules.md").read_text(encoding="utf-8")
-    courses = (ROOT / "shop" / "courses.md").read_text(encoding="utf-8")
 
     return {
         "email": None,
         "pending": None,
         "messages": [
-            {"role": "system", "content": PROMPT + rules + "\n" + courses}
+            {"role": "system", "content": PROMPT}
         ]
     }
 

@@ -1,3 +1,5 @@
+from agent.rag import search_docs
+
 from agent.tools import (
     get_customer, list_orders, get_order,
     check_refund, check_certificate
@@ -46,7 +48,36 @@ TOOLS = [
 ]
 
 
+TOOLS.append({
+    "type": "function",
+    "function": {
+        "name": "search_docs",
+        "description": "Найти информацию о курсах и правилах магазина",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"}
+            },
+            "required": ["query"],
+            "additionalProperties": False
+        }
+    }
+})
+
+
 def execute_tool(conn, email, name, args):
+    if name == "search_docs":
+        if not isinstance(args, dict) or set(args) != {"query"}:
+            return {"ok": False, "message": "Некорректный запрос"}
+
+        query = args["query"]
+
+        if not isinstance(query, str) or not query.strip():
+            return {"ok": False, "message": "Укажите поисковый запрос"}
+
+        return search_docs(query)
+
+
     if not email:
         return {"ok": False, "message": "Сначала укажите email"}
 
