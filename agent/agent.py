@@ -176,6 +176,7 @@ def run_agent(conn, session, text, max_steps=10, max_total_tokens=20000):
                 "event": "model_error",
                 "step": step + 1,
                 "error": type(error).__name__,
+                "http_status": getattr(error, "code", None),
                 "seconds": round(time.perf_counter() - started, 3)
             })
             return finish(incomplete_answer(calls), "api_error", step + 1)
